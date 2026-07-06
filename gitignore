@@ -1,0 +1,40 @@
+# Large data / intermediate files
+*.fastq
+*.fastq.gz
+*.fna
+*.fna.gz
+*.fasta
+*.bam
+*.bai
+*.sam
+*.dmnd
+bowtie2_index/
+mapping_results/
+humann_output/
+genomes_top*/
+results/
+
+# Large tables (regenerate from raw data instead of committing)
+genome_abundance_table*.tsv
+genome_relative_abundance.tsv
+trait_table_KEGG*.tsv
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# SLURM logs
+slurm-*.out
+*.log

@@ -1,0 +1,27 @@
+# Scripts Inventory
+
+This lists every script in `scripts/` and `R/`, in run order, matching the actual pipeline directory. Full input/output specs are in [`../docs/input_file_formats.md`](../docs/input_file_formats.md). Full selection-logic rationale is in [`../docs/genome_selection_strategy.md`](../docs/genome_selection_strategy.md).
+
+| # | Script | Directory | Stage | Purpose | Key input(s) | Key output(s) |
+|---|---|---|---|---|---|---|
+| 1 | `01_extract_genomes_from_humann3.sh` | `scripts/` | Genome detection | Parse all `*_genefamilies.tsv`, extract genome IDs from species-stratified entries, sum abundance per genome across samples | `*_genefamilies.tsv` (all samples) | `genome_list_all.txt`, `genome_abundance_table_raw.tsv` |
+| 2 | `02_download_genomes_from_gtdbtk_final.sh` | `scripts/` | Genome retrieval | Pull genome FASTA files for detected genomes from the local GTDB-Tk genome mirror (nested accession directory layout) | `genome_list_all.txt`, GTDB genome mirror (`release220/skani/database/...`) | `genomes_fasta/*.fna` |
+| 3 | `03_build_top10000_unique_index.slurm` | `scripts/` | Index build | Concatenate up to ~10,000 unique downloaded genomes into one FASTA, tag contigs with genome accession, build a large-format Bowtie2 index (SLURM batch job) | `genomes_fasta/*.fna` | `selected_genomes_top10000.fna`, `bowtie2_index/*.bt2l` |
+| 4 | `04_run_bowtie2_mapping_top10000.slurm` | `scripts/` | Read mapping | SLURM batch job: Bowtie2 `--very-sensitive` paired-end mapping of each sample against the top-10000 index, then BAM sort/index and per-contig coverage | FASTQ pairs, `bowtie2_index/*` | `*.sorted.bam` + `.bai`, `*_coverage.tsv` |
+| 5 | `05_filter_by_mapping.py` | `scripts/` | Coverage aggregation + filtering | Aggregate per-contig coverage to per-genome coverage; apply mapping-based coverage/prevalence filters (see `genome_selection_strategy.md`) | `mapping_results/*_coverage.tsv`, `selected_genomes_top10000.fna`, `metadata.tsv` | `genome_abundance_table.tsv`, `genome_selection_statistics.tsv`, `mapping_summary.txt` |
+| 6 | `06_create_abundance_plots.py` | `scripts/` | Rank abundance QC | Build rank-abundance, rarefaction, and prevalence-vs-abundance plots on the mapped/filtered genome catalog | `genome_abundance_table.tsv` | `rank_abundance_curves.png`, `rarefaction_curves.png`, `genome_abundance_summary_stats.txt` |
+| 7 | `07_extract_1k_abundance_and_classify.py` | `scripts/` | Final selection + normalization + classification | Select the final ~1,000-genome catalog by abundance, convert coverage to relative abundance (Total Sum Scaling), and classify each genome as core / common / condition-specific / rare (see `genome_selection_strategy.md`) | `genome_abundance_table.tsv`, `metadata.tsv` | `genome_relative_abundance.tsv`, `genomes_final_filtered_list.txt`, `genome_classification.tsv` |
+| 8 | `08_create_trait_table_final.py` | `scripts/` | Trait table | Build genome x KO binary trait table; auto-converts UniRef90 mapping to UniRef50 to match HUMAnN3 output | `map_ko_uniref90.txt`, `*_genefamilies.tsv`, `genomes_final_filtered_list.txt` | `trait_table_KEGG.tsv`, `kegg_trait_table_stats.txt` |
+| 9 | `09_add_gene_names_to_trait_table.py` | `scripts/` | Gene annotation | Query/merge KEGG gene names, definitions, and pathways into the trait table for readability | `trait_table_KEGG.tsv` (KO IDs), KEGG REST API | `trait_table_KEGG_with_names.tsv`, `kegg_gene_annotations.tsv` |
+| 10 | `10_add_species_names_to_tables.py` | `scripts/` | Species naming | Attach GTDB species names to genome accessions, number duplicate-species strains (`ACCESSION\|Species_strainN`) | `genomes_final_filtered_list.txt`, `genome_reps_filt_annot.tsv.gz` | `genome_abundance_table_final_with_species.tsv`, `supplementary_genome_mapping.tsv` |
+| 11 | `11_filter_trait_table_for_fred.py` | `scripts/` | Trait table filtering | Restrict trait table and abundance table to their shared genome ID set (final QC step before FRed) | `trait_table_KEGG_with_names.tsv`, `genome_relative_abundance.tsv` | `trait_table_KEGG_filtered.tsv` |
+| 12 | `functional_redundancy_analysis.R` | `R/` | Functional redundancy | Combine abundance + filtered trait table, compute redundancy metrics (`adiv`), compare across metadata groups (Fraction/Season/Bay/Salinity) | `genome_relative_abundance.tsv`, `trait_table_KEGG_filtered.tsv`, `metadata.tsv` | `functional_redundancy_results_R.tsv`, `fred_*.png` |
+
+---
+
+## Notes
+
+- **HUMAnN3 itself** is run directly via the `humann` CLI (see main `README.md` quick-start) — there is no wrapper script for this step.
+- **Step 7 combines three conceptually separate tasks** (final genome filtering, relative-abundance conversion, and core/common/rare classification) into one script. If you later split it into multiple scripts, update this table and `docs/input_file_formats.md` accordingly.
+- **Step 9** absorbs the KEGG REST API annotation lookup directly into the gene-naming step, rather than as a separate download script.
+- Keep the genome accession format consistent from Step 2 through Step 11 — Step 10 (species naming) intentionally runs *after* the trait table and gene-name steps so the plain accession stays the join key throughout, with the human-readable species name added only at the end for reporting/supplementary tables.
